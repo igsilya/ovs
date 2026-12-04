@@ -1060,6 +1060,34 @@ class IPsecTunnel(object):
         self.status = {}
         self.update_conf(row)
 
+    def parse_custom_options(self, options):
+        result = {}
+
+        charset = re.compile(r'^[A-Za-z0-9._:/\-]+$')
+        not_allowed = ("updown", "also")
+
+        for key, value in options.items():
+            if not key.startswith("ipsec_"):
+                continue
+
+            k = key[len("ipsec_"):]
+
+            if any(s in k for s in not_allowed):
+                vlog.warn("Custom option '%s' is not allowed." % k)
+                continue
+
+            if not charset.match(k):
+                vlog.warn("Invalid custom option name: %s" % k)
+                continue
+
+            if not charset.match(value):
+                vlog.warn("Invalid value for custom option %s: %s" %
+                          (k, value))
+                continue
+
+            result[k] = value
+        return result
+
     def update_conf(self, row):
         """This function updates IPsec tunnel configuration by using 'row'
         from OVSDB interface table.  If configuration was actually changed
@@ -1088,12 +1116,8 @@ class IPsecTunnel(object):
             "remote_name": remote_name,
             "local_name": monitor.conf["pki"]["local_name"],
             "psk": options.get("psk"),
-            "custom_options": {}}
-
-        # add custom ipsec options to the connection
-        for key, value in options.items():
-            if key.startswith("ipsec_"):
-                new_conf["custom_options"][key[len("ipsec_"):]] = value
+            "custom_options": self.parse_custom_options(options),
+        }
 
         if self.conf != new_conf:
             # Configuration was updated in OVSDB.  Validate it and figure
